@@ -1,0 +1,10 @@
+{
+  "service_limits": {
+    "motor_scooter": {
+      "max_distance": 1500000.0
+    },
+    "auto": {
+      "max_distance": 1500000.0
+    }
+  }
+}

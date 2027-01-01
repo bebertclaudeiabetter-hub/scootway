@@ -8,7 +8,7 @@ Application web responsive (mobile et ordinateur) de navigation pour cyclomoteur
 - **Itinéraires autorisés aux 50cc** : profil cyclomoteur (pas d'autoroute ni de voie rapide), vitesse limitée à 45 km/h (ou moins selon le modèle).
 - **Plusieurs itinéraires** proposés, avec les étiquettes « Le plus rapide » et « Le plus calme », une estimation de fréquentation et la part de grands axes.
 - **Préférence de routes** : « Sans préférence » ou « Peu fréquentées ». Option « Éviter les fortes côtes ».
-- **Trajets courts et longs** : au-delà de ~165 km, le trajet est calculé par étapes automatiquement (Paris → Lyon, etc.).
+- **Trajets courts et longs** : avec le serveur public, au-delà de ~165 km, le trajet est calculé par étapes automatiquement (Paris → Lyon, etc.). Avec un serveur dédié (dossier `server/`), tout trajet en France passe en un seul calcul.
 - **Plan carburant** : selon ton niveau d'essence, la consommation et une réserve de sécurité, l'appli place les arrêts essence sur le trajet, avec les **prix officiels en temps réel**. Les stations d'autoroute sont exclues, et le coût est estimé.
 - **Intégrer les arrêts essence** au guidage (les stations deviennent des étapes).
 - **Carte des stations** avec les prix (les moins chères en vert) et une liste « Stations proches ».
@@ -40,7 +40,7 @@ Sur téléphone, la géolocalisation exige une connexion **HTTPS**. Publie le do
 
 ### Limite importante : le serveur d'itinéraires public
 
-Le serveur Valhalla public de FOSSGIS est partagé et **bloque temporairement les adresses IP qui envoient trop de requêtes**. L'appli limite déjà ses appels (2 requêtes en parallèle, espacées), mais pour une vraie mise en service il faut **héberger son propre serveur Valhalla** (images Docker du projet github.com/valhalla/valhalla, alimentées avec l'extrait OpenStreetMap de la France). Tu renseignes ensuite son adresse dans **Menu → Serveur d'itinéraires**.
+Le serveur Valhalla public de FOSSGIS est partagé et **bloque temporairement les adresses IP qui envoient trop de requêtes**. L'appli limite déjà ses appels (2 requêtes en parallèle, espacées), mais pour une vraie mise en service il faut **héberger son propre serveur Valhalla**. Le dossier [`server/`](server/README.md) contient tout le nécessaire : `docker compose` avec les images officielles de Valhalla, l'extrait OpenStreetMap de la France, CORS et HTTPS. Tu renseignes ensuite son adresse (en `https://`) dans **Menu → Serveur d'itinéraires**.
 
 ## Structure
 
@@ -55,6 +55,7 @@ js/app.js           carte, vues, recherche, itinéraires, stations
 js/nav.js           navigation guidée, voix, recalcul, simulation
 sw.js               cache hors ligne de l'application
 serve.mjs           petit serveur local
+server/             serveur d'itinéraires Valhalla dédié (Docker), voir server/README.md
 ```
 
 ## À savoir

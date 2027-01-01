@@ -1,0 +1,58 @@
+# Proxy devant Valhalla pour ScootWay (image officielle caddy:2).
+#  - n'expose que /route (calcul d'itinéraire) et /status (supervision) ;
+#  - gère CORS : seules les origines listées ci-dessous peuvent appeler l'API depuis un navigateur ;
+#  - répond lui-même aux pré-vérifications CORS (OPTIONS), que Valhalla refuse (erreur 405) ;
+#  - HTTPS automatique (Let's Encrypt) quand SCOOTWAY_ADDRESS est un nom de domaine,
+#    HTTP simple quand c'est un port seul (ex. ":8002").
+# Pas de directive « log » : les requêtes (coordonnées des trajets) ne sont pas journalisées.
+
+{
+	admin off
+}
+
+# Sites autorisés à appeler l'API (une ligne par origine, sans « / » final)
+(origines) {
+	header Origin https://bebertclaudeiabetter-hub.github.io
+	header Origin http://localhost:8642
+	header Origin http://127.0.0.1:8642
+}
+
+{$SCOOTWAY_ADDRESS} {
+	@autorise {
+		import origines
+	}
+	@api path /route /status
+	@preflight method OPTIONS
+
+	encode zstd gzip
+
+	handle @api {
+		header Vary Origin
+		header @autorise Access-Control-Allow-Origin "{http.request.header.Origin}"
+
+		# Pré-vérification CORS envoyée par le navigateur avant chaque POST JSON
+		handle @preflight {
+			header @autorise {
+				Access-Control-Allow-Methods "GET, POST, OPTIONS"
+				Access-Control-Allow-Headers "Content-Type"
+				Access-Control-Allow-Private-Network "true"
+				Access-Control-Max-Age "86400"
+			}
+			respond 204
+		}
+
+		handle {
+			request_body {
+				max_size 1MB
+			}
+			reverse_proxy valhalla:8002 {
+				# Valhalla renvoie « Access-Control-Allow-Origin: * » : on le remplace par l'origine autorisée
+				header_down -Access-Control-Allow-Origin
+			}
+		}
+	}
+
+	handle {
+		respond "Not found" 404
+	}
+}
