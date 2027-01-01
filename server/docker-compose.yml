@@ -1,0 +1,81 @@
+# Serveur d'itinéraires Valhalla dédié à ScootWay (France métropolitaine).
+# Mode d'emploi : voir README.md dans ce dossier.
+#
+#   docker compose up -d                  -> API en HTTP sur http://<machine>:8002
+#   COMPOSE_PROFILES=https (dans .env)    -> API en HTTPS sur https://$SCOOTWAY_DOMAIN
+
+name: scootway-valhalla
+
+x-proxy: &proxy
+  image: caddy:2
+  restart: unless-stopped
+  depends_on:
+    - valhalla
+
+services:
+  valhalla:
+    # Image officielle du projet github.com/valhalla/valhalla (docker/README.md)
+    image: ghcr.io/valhalla/valhalla-scripted:latest
+    # Notre script applique server/valhalla.json puis lance le script officiel de l'image
+    entrypoint: ["/bin/bash", "/scootway/start-valhalla.sh"]
+    command: ["build_tiles"]
+    restart: unless-stopped
+    environment:
+      # Extrait OpenStreetMap France métropolitaine (Corse comprise), ~5 Go, mis à jour chaque jour
+      tile_urls: https://download.geofabrik.de/europe/france-latest.osm.pbf
+      # Reconstruit les tuiles si une construction précédente n'est pas allée au bout
+      use_tiles_ignore_pbf: "False"
+      # Altitudes : nécessaires pour l'option « Éviter les fortes côtes » (use_hills)
+      build_elevation: "True"
+      build_admins: "True"
+      build_time_zones: "True"
+      build_transit: "False"
+      # Archive des tuiles pour un chargement plus rapide
+      build_tar: "True"
+      serve_tiles: "True"
+      # Threads de construction et du service (vide = tous les cœurs). À baisser si la RAM manque.
+      server_threads: ${VALHALLA_THREADS:-}
+    volumes:
+      # Données : extrait OSM, tuiles, altitudes, valhalla.json complet (plusieurs dizaines de Go)
+      - ./custom_files:/custom_files
+      - ./start-valhalla.sh:/scootway/start-valhalla.sh:ro
+      - ./valhalla.json:/scootway/valhalla.json:ro
+    # Pas de port publié : l'API passe par le proxy ci-dessous (CORS, HTTPS)
+    expose:
+      - "8002"
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://localhost:8002/status"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      # La première construction des tuiles France prend plusieurs heures
+      start_period: 6h
+
+  # Proxy HTTP (port 8002) : tests locaux, ou derrière un autre proxy/tunnel HTTPS
+  proxy:
+    <<: *proxy
+    environment:
+      SCOOTWAY_ADDRESS: ":8002"
+    ports:
+      - "${SCOOTWAY_HTTP_PORT:-8002}:8002"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+
+  # Proxy HTTPS avec certificat Let's Encrypt automatique (profil « https »)
+  proxy-https:
+    <<: *proxy
+    profiles: ["https"]
+    environment:
+      SCOOTWAY_ADDRESS: ${SCOOTWAY_DOMAIN:-}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+
+volumes:
+  caddy_data:
+  caddy_config:

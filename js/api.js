@@ -6,8 +6,16 @@
   try { VALHALLA = localStorage.getItem('scootway.valhalla') || DEFAULT_VALHALLA; } catch (e) { /* hors navigateur */ }
   const GEOCODER = 'https://data.geopf.fr/geocodage';
   const FUEL_DS = 'https://data.economie.gouv.fr/api/explore/v2.1/catalog/datasets/prix-des-carburants-en-france-flux-instantane-v2';
-  const MAX_DIRECT_KM = 165; // le serveur limite chaque calcul à 200 km à vol d'oiseau
+  // Distance à vol d'oiseau au-delà de laquelle un trajet est calculé par étapes.
+  // Serveur public FOSSGIS : 200 km max par calcul. Serveur dédié (dossier server/) : 1 500 km,
+  // donc tout trajet en France passe en un seul calcul. Si un serveur personnalisé a une limite
+  // plus basse, sa réponse (erreur 154) la donne et on revient au calcul par étapes.
+  const PUBLIC_MAX_DIRECT_KM = 165;
+  const CUSTOM_MAX_DIRECT_KM = 1400;
   const SPLIT_KM = 135;      // longueur d'une étape pour les longs trajets
+  const isCustomServer = () => VALHALLA !== DEFAULT_VALHALLA;
+  let maxDirectKm = isCustomServer() ? CUSTOM_MAX_DIRECT_KM : PUBLIC_MAX_DIRECT_KM;
+  const splitKm = () => Math.min(maxDirectKm - 30, Math.max(SPLIT_KM, maxDirectKm * 0.8));
 
   // ---------- utilitaires réseau ----------
   async function fetchJSON(url, opts = {}, timeout = 25000, retries = 1) {
@@ -62,15 +70,36 @@
     }
   }
   function valhalla(body) {
+    // un serveur dédié calcule les longs trajets d'un seul coup : on lui laisse plus de temps
+    const timeout = isCustomServer() ? 60000 : 25000;
     return limited(() => fetchJSON(VALHALLA + '/route', {
       method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
-    }));
+    }, timeout));
   }
   function setServer(url) {
     VALHALLA = (url || DEFAULT_VALHALLA).replace(/\/+$/, '');
+    maxDirectKm = isCustomServer() ? CUSTOM_MAX_DIRECT_KM : PUBLIC_MAX_DIRECT_KM;
     try { if (url) localStorage.setItem('scootway.valhalla', VALHALLA); else localStorage.removeItem('scootway.valhalla'); } catch (e) { /* */ }
   }
   const getServer = () => VALHALLA;
+
+  // Erreur 154 « Path distance exceeds the max distance limit: 200000 meters » :
+  // on retient la limite du serveur pour découper les trajets suivants. Renvoie true si elle a baissé.
+  function learnLimit(e) {
+    if (!e || e.code !== 154) return false;
+    const m = /(\d+)\s*meters/.exec(e.message || '');
+    const km = m ? Math.max(40, (+m[1] / 1000) * 0.82) : PUBLIC_MAX_DIRECT_KM;
+    if (km >= maxDirectKm) return false;
+    maxDirectKm = km;
+    return true;
+  }
+  // Relance le calcul, par étapes cette fois, si le serveur a refusé la distance
+  async function withDistanceLimit(fn) {
+    try { return await fn(); } catch (e) {
+      if (learnLimit(e)) return fn();
+      throw e;
+    }
+  }
 
   // Variantes de profil : "standard" (le plus rapide), "calme" (évite les grands axes)
   function costing(scooter, variant, prefs) {
@@ -105,10 +134,11 @@
     }
   }
 
-  // Squelette "voiture sans autoroute" pour découper un long trajet en étapes < 200 km
+  // Squelette "voiture sans autoroute" pour découper un long trajet en étapes sous la limite du serveur
   const skeletonCache = new Map();
   function skeletons(a, b) {
-    const key = [a.lon, a.lat, b.lon, b.lat].map((x) => x.toFixed(4)).join(',');
+    const step = splitKm();
+    const key = [a.lon, a.lat, b.lon, b.lat].map((x) => x.toFixed(4)).join(',') + '@' + Math.round(step);
     if (!skeletonCache.has(key)) {
       const p = valhalla({
         locations: [loc(a), loc(b)], costing: 'auto',
@@ -118,7 +148,7 @@
         const coords = Geo.decodePolyline(trip.legs[0].shape);
         const route = { coords, cum: Geo.cumulative(coords) };
         const total = route.cum[route.cum.length - 1];
-        const n = Math.ceil(total / SPLIT_KM);
+        const n = Math.ceil(total / step);
         const pts = [];
         for (let k = 1; k < n; k++) {
           const q = Geo.pointAlong(route, (total * k) / n).point;
@@ -140,7 +170,7 @@
       const a = points[i], b = points[i + 1];
       const endKind = i === points.length - 2 ? 'end' : 'via';
       const crow = Geo.haversine([a.lon, a.lat], [b.lon, b.lat]);
-      if (crow < MAX_DIRECT_KM) { segs.push({ a, b, endKind, via: b }); continue; }
+      if (crow < maxDirectKm) { segs.push({ a, b, endKind, via: b }); continue; }
       const all = await skeletons(a, b);
       if (corridor >= all.length) throw Object.assign(new Error('Pas de couloir alternatif'), { code: 'noalt' });
       const chain = [a, ...all[corridor], b];
@@ -249,26 +279,29 @@
     const crow = points.slice(1).reduce((s, p, i) => s + Geo.haversine([points[i].lon, points[i].lat], [p.lon, p.lat]), 0);
     const mainVariant = prefs.calm ? 'calm' : 'std';
     const otherVariant = prefs.calm ? 'fast' : 'calm';
-    let routes = [];
 
-    if (!vias.length && crow < MAX_DIRECT_KM) {
-      const [main, other] = await Promise.allSettled([
-        rawRoute(start, end, scooter, mainVariant, prefs, 2),
-        rawRoute(start, end, scooter, otherVariant, prefs, 0),
-      ]);
-      if (main.status === 'rejected' && other.status === 'rejected') throw main.reason;
-      if (main.status === 'fulfilled') main.value.forEach((t) => routes.push(stitch([{ trip: t, endKind: 'end' }], mainVariant)));
-      if (other.status === 'fulfilled') other.value.forEach((t) => routes.push(stitch([{ trip: t, endKind: 'end' }], otherVariant)));
-    } else {
-      const jobs = [
-        routeThrough(points, scooter, mainVariant, prefs, 0),
-        routeThrough(points, scooter, otherVariant, prefs, 0),
-      ];
-      if (!vias.length) jobs.push(routeThrough(points, scooter, mainVariant, prefs, 1));
-      const res = await Promise.allSettled(jobs);
-      res.forEach((r) => r.status === 'fulfilled' && routes.push(r.value));
-      if (!routes.length) throw res[0].reason;
-    }
+    let routes = await withDistanceLimit(async () => {
+      const found = [];
+      if (!vias.length && crow < maxDirectKm) {
+        const [main, other] = await Promise.allSettled([
+          rawRoute(start, end, scooter, mainVariant, prefs, 2),
+          rawRoute(start, end, scooter, otherVariant, prefs, 0),
+        ]);
+        if (main.status === 'rejected' && other.status === 'rejected') throw main.reason;
+        if (main.status === 'fulfilled') main.value.forEach((t) => found.push(stitch([{ trip: t, endKind: 'end' }], mainVariant)));
+        if (other.status === 'fulfilled') other.value.forEach((t) => found.push(stitch([{ trip: t, endKind: 'end' }], otherVariant)));
+      } else {
+        const jobs = [
+          routeThrough(points, scooter, mainVariant, prefs, 0),
+          routeThrough(points, scooter, otherVariant, prefs, 0),
+        ];
+        if (!vias.length) jobs.push(routeThrough(points, scooter, mainVariant, prefs, 1));
+        const res = await Promise.allSettled(jobs);
+        res.forEach((r) => r.status === 'fulfilled' && found.push(r.value));
+        if (!found.length) throw res[0].reason;
+      }
+      return found;
+    });
 
     const uniq = [];
     routes.forEach((r) => { if (!uniq.some((u) => isDuplicate(u, r))) uniq.push(r); });
@@ -291,7 +324,7 @@
 
   // Itinéraire unique (recalcul pendant la navigation)
   async function reroute(points, scooter, prefs, variant) {
-    const r = await routeThrough(points, scooter, variant || (prefs.calm ? 'calm' : 'std'), prefs);
+    const r = await withDistanceLimit(() => routeThrough(points, scooter, variant || (prefs.calm ? 'calm' : 'std'), prefs));
     r.id = 'rr_' + Date.now(); r.tags = []; r.start = points[0]; r.end = points[points.length - 1];
     return r;
   }
@@ -400,5 +433,8 @@
       .filter((s) => s.dist <= radiusKm).sort((a, b) => a.dist - b.dist);
   }
 
-  window.API = { setServer, getServer, DEFAULT_VALHALLA, planRoutes, reroute, geocode, reverse, stationsInBBox, stationsAlongRoute, stationsAround, MAX_DIRECT_KM };
+  window.API = {
+    setServer, getServer, DEFAULT_VALHALLA, planRoutes, reroute, geocode, reverse, stationsInBBox, stationsAlongRoute, stationsAround,
+    get MAX_DIRECT_KM() { return maxDirectKm; }, // dépend du serveur configuré
+  };
 })();
