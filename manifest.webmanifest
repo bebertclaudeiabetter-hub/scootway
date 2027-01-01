@@ -1,0 +1,15 @@
+{
+  "name": "ScootWay — le GPS des 50cc",
+  "short_name": "ScootWay",
+  "description": "Itinéraires autorisés aux scooters 50cc en France, routes calmes et arrêts essence.",
+  "lang": "fr",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#33ccff",
+  "theme_color": "#33ccff",
+  "icons": [
+    { "src": "icons/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }
+  ]
+}

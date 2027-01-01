@@ -1,0 +1,288 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1">
+  <meta name="theme-color" content="#33ccff">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="description" content="ScootWay : le GPS des scooters 50cc en France. Itinéraires autorisés aux cyclomoteurs, routes calmes et arrêts essence.">
+  <title>ScootWay — le GPS des 50cc</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@500;600;700;800;900&display=swap" rel="stylesheet">
+  <link href="https://unpkg.com/maplibre-gl@5.24.2/dist/maplibre-gl.css" rel="stylesheet">
+  <link href="css/app.css" rel="stylesheet">
+</head>
+<body>
+  <!-- Icônes -->
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <defs>
+      <symbol id="i-search" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5" fill="none" stroke="currentColor" stroke-width="2.6"/><path d="M15.5 15.5 21 21" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></symbol>
+      <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></symbol>
+      <symbol id="i-scooter" viewBox="0 0 32 32"><circle cx="7.5" cy="23" r="4" fill="none" stroke="currentColor" stroke-width="2.6"/><circle cx="25" cy="23" r="4" fill="none" stroke="currentColor" stroke-width="2.6"/><path d="M11.5 23h8.5l3-9.5" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/><path d="M20.5 7h3.2l1.6 7" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/><path d="M4 18.5c1-3 3.6-4.5 7-4.5h4.5l1.5 5" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/><path d="M8 13.5h5" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></symbol>
+      <symbol id="i-pump" viewBox="0 0 24 24"><path d="M5 20V5.5A1.5 1.5 0 0 1 6.5 4h6A1.5 1.5 0 0 1 14 5.5V20M3.5 20h12" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/><path d="M7 7h5v4H7z" fill="currentColor"/><path d="M14 10h1.5a1.5 1.5 0 0 1 1.5 1.5V16a1.5 1.5 0 0 0 3 0V9l-2.5-3" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+      <symbol id="i-locate" viewBox="0 0 24 24"><path d="M3.5 11.2 20 4l-7.2 16.5-2-7.3z" fill="currentColor" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></symbol>
+      <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></symbol>
+      <symbol id="i-back" viewBox="0 0 24 24"><path d="M15 5 8 12l7 7" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+      <symbol id="i-swap" viewBox="0 0 24 24"><path d="M8 4v15M8 19l-3.5-3.5M8 19l3.5-3.5M16 20V5M16 5l-3.5 3.5M16 5l3.5 3.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+      <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="2.2"/><path d="M12 7.5V12l3 2" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></symbol>
+      <symbol id="i-pin" viewBox="0 0 24 24"><path d="M12 22s7-6.6 7-12.2A7 7 0 0 0 5 9.8C5 15.4 12 22 12 22z" fill="currentColor"/><circle cx="12" cy="9.8" r="2.7" fill="#fff"/></symbol>
+      <symbol id="i-leaf" viewBox="0 0 24 24"><path d="M5 19C4 10 10 4.5 20 4c.3 9.5-5 15.5-14 15z" fill="currentColor"/><path d="M5 19c3-4.5 6-7 10-9" stroke="#fff" stroke-width="1.6" fill="none" stroke-linecap="round"/></symbol>
+      <symbol id="i-bolt" viewBox="0 0 24 24"><path d="M13.5 2 5 13.5h6L10 22l9-12h-6.2z" fill="currentColor"/></symbol>
+      <symbol id="i-hill" viewBox="0 0 24 24"><path d="M2 19 9 8l4 6 2.5-3L22 19z" fill="currentColor"/></symbol>
+      <symbol id="i-volume" viewBox="0 0 24 24"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" fill="currentColor"/><path d="M15.5 9a4.2 4.2 0 0 1 0 6M18 6.5a8 8 0 0 1 0 11" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+      <symbol id="i-mute" viewBox="0 0 24 24"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" fill="currentColor"/><path d="M16 9.5l5 5M21 9.5l-5 5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+      <symbol id="i-play" viewBox="0 0 24 24"><path d="M7 4.5v15l12.5-7.5z" fill="currentColor"/></symbol>
+      <symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2" fill="none" stroke="currentColor" stroke-width="2.2"/><path d="M12 2.5v3M12 18.5v3M21.5 12h-3M5.5 12h-3M18.7 5.3l-2.1 2.1M7.4 16.6l-2.1 2.1M18.7 18.7l-2.1-2.1M7.4 7.4 5.3 5.3" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></symbol>
+      <symbol id="i-flag" viewBox="0 0 24 24"><path d="M6 21V4" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/><path d="M6 4.5h11l-2.5 4 2.5 4H6z" fill="currentColor"/></symbol>
+      <symbol id="i-warn" viewBox="0 0 24 24"><path d="M12 3 2 20.5h20z" fill="currentColor"/><path d="M12 9.5v5" stroke="#fff" stroke-width="2.2" stroke-linecap="round"/><circle cx="12" cy="17.3" r="1.3" fill="#fff"/></symbol>
+      <symbol id="i-route" viewBox="0 0 24 24"><circle cx="6" cy="18" r="2.6" fill="currentColor"/><circle cx="18" cy="6" r="2.6" fill="currentColor"/><path d="M8.5 18H15a3 3 0 0 0 0-6H9a3 3 0 0 1 0-6h6.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></symbol>
+      <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5 10 17.5 19.5 7" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    </defs>
+  </svg>
+
+  <div id="map" aria-label="Carte"></div>
+
+  <!-- Barre du haut -->
+  <header id="topbar" class="topbar">
+    <button class="icon-btn" id="btnMenu" aria-label="Menu et réglages"><svg><use href="#i-menu"/></svg></button>
+    <button id="searchPill" class="search-pill" aria-label="Rechercher une destination">
+      <svg><use href="#i-search"/></svg><span>Où va-t-on ?</span>
+    </button>
+    <button id="btnScooter" class="scooter-chip" aria-label="Changer de scooter" title="Mon scooter">
+      <svg><use href="#i-scooter"/></svg>
+    </button>
+  </header>
+
+  <div class="fabs" id="fabs">
+    <button class="fab" id="btnStations" aria-label="Afficher les stations essence" title="Stations essence"><svg><use href="#i-pump"/></svg></button>
+    <button class="fab" id="btnLocate" aria-label="Centrer sur ma position" title="Ma position"><svg><use href="#i-locate"/></svg></button>
+  </div>
+
+  <div class="legend" id="legend"><span class="dash"></span><span class="lg-long">Autoroutes &amp; voies rapides : interdites aux 50cc</span><span class="lg-short">Interdit aux 50cc</span></div>
+
+  <!-- Panneau principal (bas sur mobile, côté sur ordinateur) -->
+  <section id="sheet" class="sheet" data-state="peek">
+    <div class="sheet-grip" id="sheetGrip" aria-label="Agrandir ou réduire le panneau"><span></span></div>
+    <div class="sheet-body" id="sheetBody">
+
+      <!-- Accueil -->
+      <div class="view" data-view="home">
+        <button class="scooter-card" id="homeScooter"></button>
+        <div class="quick-row">
+          <button class="quick" id="qNearby"><span class="qi y"><svg><use href="#i-pump"/></svg></span>Stations proches</button>
+          <button class="quick" id="qFuel"><span class="qi c"><svg><use href="#i-gear"/></svg></span>Niveau d'essence</button>
+        </div>
+        <h3 class="sec-title" id="recentTitle">Destinations récentes</h3>
+        <ul class="list" id="recentList"></ul>
+      </div>
+
+      <!-- Recherche -->
+      <div class="view" data-view="search">
+        <div class="search-head">
+          <button class="icon-btn flat" data-back aria-label="Retour"><svg><use href="#i-back"/></svg></button>
+          <div class="od-fields">
+            <label class="od-field"><span class="od-dot from"></span><input id="inFrom" placeholder="Ma position" autocomplete="off" enterkeyhint="next"></label>
+            <label class="od-field"><span class="od-dot to"></span><input id="inTo" placeholder="Où va-t-on ?" autocomplete="off" enterkeyhint="search"></label>
+          </div>
+          <button class="icon-btn flat" id="btnSwap" aria-label="Inverser départ et arrivée"><svg><use href="#i-swap"/></svg></button>
+        </div>
+        <ul class="list results" id="results"></ul>
+      </div>
+
+      <!-- Itinéraires -->
+      <div class="view" data-view="routes">
+        <div class="view-head">
+          <button class="icon-btn flat" data-back aria-label="Retour"><svg><use href="#i-back"/></svg></button>
+          <div class="vh-text"><b id="odTo">—</b><small id="odFrom"></small></div>
+        </div>
+        <div class="prefs">
+          <div class="seg" id="segPref" role="radiogroup" aria-label="Type de routes">
+            <button data-pref="any" role="radio">Sans préférence</button>
+            <button data-pref="calm" role="radio"><svg><use href="#i-leaf"/></svg>Peu fréquentées</button>
+          </div>
+          <div class="pref-row">
+            <label class="switch"><input type="checkbox" id="chkHills"><span class="sw"></span><svg class="sw-ic"><use href="#i-hill"/></svg>Éviter les fortes côtes</label>
+            <button class="fuel-mini" id="routeFuelBtn" title="Niveau d'essence au départ"></button>
+          </div>
+        </div>
+        <div class="route-list" id="routeList"></div>
+        <div class="cta-row">
+          <button class="btn ghost" id="btnDetail"><svg><use href="#i-pump"/></svg>Essence &amp; détails</button>
+          <button class="btn go" id="btnGo">C'est parti !</button>
+        </div>
+      </div>
+
+      <!-- Détails -->
+      <div class="view" data-view="detail">
+        <div class="view-head">
+          <button class="icon-btn flat" data-back aria-label="Retour"><svg><use href="#i-back"/></svg></button>
+          <div class="vh-text"><b id="dtTitle">—</b><small id="dtSub"></small></div>
+        </div>
+        <div class="detail-body">
+          <div class="fuelplan" id="fuelPlan"></div>
+          <details class="fold" id="foldStations" open>
+            <summary>Stations sur le trajet <span class="count" id="stCount"></span></summary>
+            <ul class="list stations" id="stationList"></ul>
+          </details>
+          <details class="fold">
+            <summary>Feuille de route <span class="count" id="stepCount"></span></summary>
+            <ol class="steps" id="stepList"></ol>
+          </details>
+        </div>
+        <div class="cta-row">
+          <button class="btn ghost" id="btnSim"><svg><use href="#i-play"/></svg>Simuler</button>
+          <button class="btn go" id="btnGo2">C'est parti !</button>
+        </div>
+      </div>
+
+      <!-- Lieu (clic sur la carte) -->
+      <div class="view" data-view="place">
+        <div class="place">
+          <span class="place-ic"><svg><use href="#i-pin"/></svg></span>
+          <div><b id="plLabel">…</b><small id="plSub"></small></div>
+          <button class="icon-btn flat" data-back aria-label="Fermer"><svg><use href="#i-close"/></svg></button>
+        </div>
+        <div class="cta-row">
+          <button class="btn ghost" id="plFrom">Partir d'ici</button>
+          <button class="btn go" id="plGo">Y aller</button>
+        </div>
+      </div>
+
+      <!-- Stations proches -->
+      <div class="view" data-view="nearby">
+        <div class="view-head">
+          <button class="icon-btn flat" data-back aria-label="Retour"><svg><use href="#i-back"/></svg></button>
+          <div class="vh-text"><b>Stations proches</b><small id="nbSub">Dans un rayon de 5 km</small></div>
+        </div>
+        <div class="seg small" id="nbSort">
+          <button data-sort="price" class="on">Moins chères</button>
+          <button data-sort="dist">Plus proches</button>
+        </div>
+        <ul class="list stations" id="nearbyList"></ul>
+      </div>
+    </div>
+  </section>
+
+  <!-- Navigation guidée -->
+  <div id="nav" class="nav" hidden>
+    <div class="nav-top">
+      <div class="maneuver">
+        <div class="man-icon" id="navIcon"></div>
+        <div class="man-text">
+          <div class="man-dist" id="navDist">—</div>
+          <div class="man-street" id="navStreet">—</div>
+        </div>
+      </div>
+      <div class="then" id="navThen" hidden></div>
+      <div class="nav-alert" id="navAlert" hidden></div>
+    </div>
+    <div class="nav-left">
+      <div class="speed" id="navSpeed"><b>0</b><small>km/h</small></div>
+      <div class="gauge" id="navFuel" title="Essence estimée">
+        <svg><use href="#i-pump"/></svg>
+        <div class="gauge-bar"><i></i></div>
+        <small>—</small>
+      </div>
+    </div>
+    <div class="nav-right">
+      <button class="fab" id="navVoice" aria-label="Voix"><svg><use href="#i-volume"/></svg></button>
+      <button class="fab" id="navRefuel" aria-label="J'ai fait le plein" title="J'ai fait le plein"><svg><use href="#i-pump"/></svg></button>
+      <button class="fab sim" id="navSimSpeed" hidden>x1</button>
+    </div>
+    <button class="recenter" id="navRecenter" hidden><svg><use href="#i-locate"/></svg>Recentrer</button>
+    <div class="nav-bottom">
+      <button class="nav-stop" id="navStop" aria-label="Arrêter la navigation"><svg><use href="#i-close"/></svg></button>
+      <div class="nav-stats">
+        <div><b id="navEta">--:--</b><small>arrivée</small></div>
+        <div><b id="navRemTime">—</b><small>restant</small></div>
+        <div><b id="navRemDist">—</b><small>distance</small></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Choix du scooter -->
+  <div id="picker" class="modal" hidden>
+    <div class="modal-card picker">
+      <div class="picker-head">
+        <div class="brand-row">
+          <span class="logo"><svg><use href="#i-scooter"/></svg></span>
+          <span class="brand-name">ScootWay</span>
+          <button class="icon-btn flat close" id="pickerClose" aria-label="Fermer"><svg><use href="#i-close"/></svg></button>
+        </div>
+        <h1>Quel est ton scooter ?</h1>
+        <p>On s'en sert pour estimer ta consommation et prévoir tes pleins sur le trajet.</p>
+        <label class="search-field"><svg><use href="#i-search"/></svg><input id="pickerSearch" placeholder="Booster, Kisbee, 103, Vespa…" autocomplete="off"></label>
+        <div class="chips" id="pickerBrands"></div>
+      </div>
+      <div class="picker-list" id="pickerList"></div>
+      <div class="picker-foot">
+        <button class="btn ghost full" id="pickerCustom">Mon modèle n'est pas dans la liste</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Réglage du scooter + essence -->
+  <div id="setup" class="modal" hidden>
+    <div class="modal-card setup">
+      <div class="setup-head">
+        <span class="logo big"><svg><use href="#i-scooter"/></svg></span>
+        <div><small id="setupBrand"></small><input id="setupModel" class="model-input" aria-label="Nom du modèle"></div>
+      </div>
+      <div class="grid2">
+        <label class="num"><span>Consommation</span><div><input type="number" id="setupConso" step="0.1" min="0.8" max="8"><em>L/100 km</em></div></label>
+        <label class="num"><span>Réservoir</span><div><input type="number" id="setupTank" step="0.1" min="1" max="20"><em>litres</em></div></label>
+        <label class="num"><span>Carburant</span><div><select id="setupFuel"><option value="E10">SP95-E10</option><option value="SP95">SP95</option><option value="SP98">SP98</option></select></div></label>
+        <label class="num"><span>Vitesse max</span><div><input type="number" id="setupSpeed" step="1" min="25" max="45"><em>km/h</em></div></label>
+      </div>
+      <label class="switch line"><input type="checkbox" id="setupE10"><span class="sw"></span>Compatible E10 (accepter aussi le SP95-E10)</label>
+      <div class="tank-edit">
+        <div class="tank-label"><span>Essence dans le réservoir</span><b id="setupFuelLbl">—</b></div>
+        <div class="tank-visual"><div class="tank-fill" id="setupTankFill"></div><input type="range" id="setupLevel" min="0" max="100" step="5"></div>
+        <div class="tank-marks"><span>Vide</span><span>¼</span><span>½</span><span>¾</span><span>Plein</span></div>
+      </div>
+      <p class="hint" id="setupRange"></p>
+      <div class="cta-row">
+        <button class="btn ghost" id="setupBack">Changer de modèle</button>
+        <button class="btn go" id="setupSave">C'est noté !</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Menu / réglages -->
+  <div id="drawerWrap" class="drawer-wrap" hidden>
+    <aside class="drawer" id="drawer">
+      <div class="brand-row">
+        <span class="logo"><svg><use href="#i-scooter"/></svg></span>
+        <span class="brand-name">ScootWay</span>
+        <button class="icon-btn flat close" id="drawerClose" aria-label="Fermer"><svg><use href="#i-close"/></svg></button>
+      </div>
+      <button class="scooter-card small" id="drawerScooter"></button>
+      <h3 class="sec-title">Réglages</h3>
+      <label class="switch line"><input type="checkbox" id="setVoice"><span class="sw"></span>Guidage vocal</label>
+      <label class="row-select"><span>Réserve de sécurité</span>
+        <select id="setReserve"><option value="0.1">10 %</option><option value="0.15">15 %</option><option value="0.2">20 %</option><option value="0.25">25 %</option></select></label>
+      <label class="row-select"><span>Détour max vers une station</span>
+        <select id="setDetour"><option value="0.5">500 m</option><option value="1">1 km</option><option value="2">2 km</option><option value="3">3 km</option></select></label>
+      <label class="row-select col"><span>Serveur d'itinéraires Valhalla <em>(avancé)</em></span>
+        <input id="setServer" class="text-input" type="url" inputmode="url" spellcheck="false" placeholder="https://valhalla1.openstreetmap.de"></label>
+      <h3 class="sec-title">À propos</h3>
+      <p class="about">ScootWay calcule des itinéraires réservés aux routes autorisées aux cyclomoteurs (pas d'autoroute ni de voie rapide), à 45 km/h maximum, en France métropolitaine.</p>
+      <p class="about small">Données : © contributeurs OpenStreetMap · Routage Valhalla (FOSSGIS) · Carte OpenFreeMap · Adresses IGN Géoplateforme · Prix des carburants : data.economie.gouv.fr. Les consommations des modèles sont indicatives : ajuste-les dans la fiche de ton scooter.</p>
+      <p class="about small warn">Reste toujours attentif à la signalisation : elle prime sur les indications de l'application.</p>
+    </aside>
+  </div>
+
+  <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+
+  <script src="https://unpkg.com/maplibre-gl@5.24.2/dist/maplibre-gl.js"></script>
+  <script src="js/scooters.js"></script>
+  <script src="js/geo.js"></script>
+  <script src="js/api.js"></script>
+  <script src="js/fuel.js"></script>
+  <script src="js/app.js"></script>
+  <script src="js/nav.js"></script>
+</body>
+</html>
