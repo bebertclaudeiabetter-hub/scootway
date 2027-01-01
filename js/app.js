@@ -593,6 +593,14 @@
     placeEndpoints(start, App.to);
     fitCoords([[start.lon, start.lat], [App.to.lon, App.to.lat]], { duration: 500 });
     const token = ++App.reqToken;
+    // Si le serveur tarde, on affiche le temps écoulé pour ne pas donner l'impression d'un blocage
+    const t0 = Date.now();
+    const slowTimer = setInterval(() => {
+      const el = $('#routeList .loading-msg');
+      if (token !== App.reqToken || !el) { clearInterval(slowTimer); return; }
+      const s = Math.round((Date.now() - t0) / 1000);
+      if (s >= 8) el.textContent = `Le serveur d'itinéraires met du temps à répondre… (${s} s)`;
+    }, 1000);
     try {
       const routes = await API.planRoutes(start, App.to, App.scooter, App.prefs());
       if (token !== App.reqToken) return;
@@ -605,12 +613,18 @@
     } catch (e) {
       if (token !== App.reqToken) return;
       console.error(e);
-      const msg = e.network ? 'Le serveur de calcul d\'itinéraire (service public gratuit) est injoignable ou saturé. Réessaie dans quelques minutes.'
+      const publicServer = API.getServer() === API.DEFAULT_VALHALLA;
+      const msg = e.network
+        ? (publicServer
+          ? 'Le serveur public d\'itinéraires (FOSSGIS) ne répond pas : il est peut-être en panne ou limite temporairement ton adresse IP. Réessaie dans quelques minutes, ou renseigne ton propre serveur dans Menu → Serveur d\'itinéraires.'
+          : 'Ton serveur d\'itinéraires (' + esc(API.getServer()) + ') ne répond pas. Vérifie qu\'il est démarré et joignable en HTTPS, ou vide le champ Menu → Serveur d\'itinéraires pour revenir au serveur public.')
         : /distance/i.test(e.message) ? 'Trajet trop long pour le serveur de calcul.'
         : e.code === 442 ? 'Aucun itinéraire autorisé aux 50cc trouvé entre ces deux points.'
         : 'Le calcul d\'itinéraire a échoué (' + esc(e.message) + ').';
       $('#routeList').innerHTML = `<div class="error-box"><div>${msg}</div><button class="btn small ghost" id="retryRoutes">Réessayer</button></div>`;
       $('#retryRoutes').addEventListener('click', computeRoutes);
+    } finally {
+      clearInterval(slowTimer);
     }
   }
   App.computeRoutes = computeRoutes;

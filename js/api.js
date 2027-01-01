@@ -20,6 +20,7 @@
   // ---------- utilitaires réseau ----------
   async function fetchJSON(url, opts = {}, timeout = 25000, retries = 1) {
     for (let attempt = 0; ; attempt++) {
+      const t0 = Date.now();
       const ctrl = new AbortController();
       const timer = setTimeout(() => ctrl.abort(), timeout);
       try {
@@ -35,7 +36,10 @@
       } catch (e) {
         if (e.name === 'AbortError') { e.message = 'Délai dépassé'; e.network = true; }
         else if (e instanceof TypeError) { e.message = 'Serveur injoignable'; e.network = true; }
-        if (attempt < retries && !(e.status >= 400 && e.status < 500)) { await sleep(600); continue; }
+        // nouvel essai seulement après un échec rapide : si le serveur a mis longtemps à ne pas
+        // répondre (panne, blocage), réessayer doublerait l'attente pour rien
+        const quick = Date.now() - t0 < 8000;
+        if (attempt < retries && quick && !(e.status >= 400 && e.status < 500)) { await sleep(600); continue; }
         throw e;
       } finally { clearTimeout(timer); }
     }
@@ -44,9 +48,12 @@
 
   async function pool(items, size, fn) {
     const out = new Array(items.length);
-    let next = 0;
+    let next = 0, failed = false; // après un échec, les autres ne lancent plus de nouvelles tâches
     const workers = Array.from({ length: Math.min(size, items.length) }, async () => {
-      while (next < items.length) { const i = next++; out[i] = await fn(items[i], i); }
+      while (!failed && next < items.length) {
+        const i = next++;
+        try { out[i] = await fn(items[i], i); } catch (e) { failed = true; throw e; }
+      }
     });
     await Promise.all(workers);
     return out;
@@ -54,9 +61,9 @@
 
   // ---------- routage ----------
   // Le serveur public est partagé : 2 requêtes simultanées max, espacées d'au moins 150 ms
-  const lim = { active: 0, queue: [], max: 2, gap: 150, next: 0 };
-  function limited(fn) {
-    return new Promise((resolve, reject) => { lim.queue.push({ fn, resolve, reject }); drain(); });
+  const lim = { active: 0, queue: [], max: 2, gap: 150, next: 0, seq: 0 };
+  function limited(fn, server) {
+    return new Promise((resolve, reject) => { lim.queue.push({ fn, resolve, reject, server, seq: ++lim.seq }); drain(); });
   }
   function drain() {
     while (lim.active < lim.max && lim.queue.length) {
@@ -65,16 +72,29 @@
       const wait = Math.max(0, lim.next - Date.now());
       lim.next = Date.now() + wait + lim.gap;
       setTimeout(() => {
-        job.fn().then(job.resolve, job.reject).finally(() => { lim.active--; drain(); });
+        const lastQueued = lim.seq;
+        job.fn().then(job.resolve, (e) => {
+          // serveur injoignable ou muet : inutile de faire attendre les requêtes déjà en file pour
+          // ce serveur (celles ajoutées depuis, par un nouvel essai, tentent leur chance)
+          if (e && e.network) {
+            lim.queue = lim.queue.filter((j) => {
+              if (j.server !== job.server || j.seq > lastQueued) return true;
+              j.reject(e);
+              return false;
+            });
+          }
+          job.reject(e);
+        }).finally(() => { lim.active--; drain(); });
       }, wait);
     }
   }
   function valhalla(body) {
+    const server = VALHALLA;
     // un serveur dédié calcule les longs trajets d'un seul coup : on lui laisse plus de temps
     const timeout = isCustomServer() ? 60000 : 25000;
-    return limited(() => fetchJSON(VALHALLA + '/route', {
+    return limited(() => fetchJSON(server + '/route', {
       method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
-    }, timeout));
+    }, timeout), server);
   }
   function setServer(url) {
     VALHALLA = (url || DEFAULT_VALHALLA).replace(/\/+$/, '');
